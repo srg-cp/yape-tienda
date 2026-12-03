@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panel · Tienda</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="top"><div class="wrap">
+    <span class="brand">Panel de la tienda</span>
+    <span class="pill" id="dev"><span class="dot"></span> Celular…</span>
+  </div></header>
+
+  <main class="wrap">
+    <nav class="tabs" id="tabs">
+      <button data-t="resumen" class="active">Resumen</button>
+      <button data-t="soporte">Soporte <span class="badge" id="bTickets" hidden></span></button>
+      <button data-t="pedidos">Pedidos</button>
+      <button data-t="pagos">Pagos <span class="badge" id="bPays" hidden></span></button>
+      <button data-t="notifs">Notificaciones</button>
+      <button data-t="productos">Productos</button>
+      <button data-t="reporte">Reporte</button>
+      <button data-t="auditoria">Auditoría</button>
+    </nav>
+    <div id="view"></div>
+  </main>
+
+<script src="/js/common.js"></script>
+<script>
+'use strict';
+const A = '/admin/api';
+const $ = (id) => document.getElementById(id);
+const fmt = (d) => d ? new Date(d).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'medium' }) : '';
+const st = (s) => `<span class="st ${esc(s)}">${esc({pending:'pendiente',paid:'pagado',expired:'vencido',delivered:'entregado',cancelled:'cancelado',
+  unassigned:'sin asignar',assigned:'asignado',refund_pending:'por devolver',refunded:'devuelto',open:'abierto',resolved:'resuelto',rejected:'rechazado',
+  payment:'pago',duplicate:'duplicado',ignored:'ignorado',unparsed:'no reconocido'}[s] || s)}</span>`;
+let tab = 'resumen';
+let summary = null;
+
+document.getElementById('tabs').onclick = (e) => {
+  const b = e.target.closest('button[data-t]'); if (!b) return;
+  tab = b.dataset.t;
+  for (const x of document.querySelectorAll('#tabs button')) x.classList.toggle('active', x === b);
+  render();
+};
+
+async function refreshSummary() {
+  summary = await api('GET', `${A}/summary`);
+  const d = $('dev');
+  if (summary.device.online) { d.className = 'pill ok'; d.innerHTML = summary.device.mode === 'simulador' ? '<span class="dot"></span> Modo prueba (simulador)' : '<span class="dot"></span> Celular conectado'; }
+  else { d.className = 'pill bad'; d.innerHTML = `<span class="dot"></span> Celular desconectado${summary.device.lastSeen ? ' · visto ' + fmt(summary.device.lastSeen) : ''}`; }
+  $('bTickets').hidden = !summary.openTickets; $('bTickets').textContent = summary.openTickets;
+  $('bPays').hidden = !summary.unassignedPayments; $('bPays').textContent = summary.unassignedPayments;
+}
+
+const views = {
+  async resumen() {
+    const s = summary;
+    return `
+      <div class="stats">
+        <div class="stat"><div class="n">${s.pending}</div><div class="l">Pedidos esperando pago</div></div>
+        <div class="stat"><div class="n">${s.toDeliver}</div><div class="l">Pagados por entregar</div></div>
+        <div class="stat"><div class="n">${s.openTickets}</div><div class="l">Casos de soporte</div></div>
+        <div class="stat"><div class="n">${s.unassignedPayments}</div><div class="l">Pagos sin asignar</div></div>
+        <div class="stat"><div class="n">${soles(s.todayPaidCents)}</div><div class="l">Cobrado hoy</div></div>
+      </div>
+      <h3 style="margin-top:28px">Dispositivos</h3>
+      <div class="tablewrap"><table><tr><th>ID</th><th>Última señal</th><th>Versión</th><th>Info</th></tr>
+        ${s.devices.map((d) => `<tr><td class="mono">${esc(d.device_id)}</td><td>${fmt(d.last_seen_at)}</td><td>${esc(d.app_version)}</td><td>${esc(d.info)}</td></tr>`).join('') || '<tr><td colspan="4">Ningún celular se ha conectado todavía.</td></tr>'}
+      </table></div>
+      ${s.simulatorEnabled ? `
+      <div class="panel" style="max-width:520px">
+        <h2>Simulador de notificación Yape</h2>
+        <p class="hint">Convive con el celular real. Todo lo que envías aquí queda marcado como <b>PRUEBA</b>: no cuenta en “Cobrado hoy” ni en el reporte, y los pedidos que confirme se marcan “no entregar”. Mientras no se haya conectado ningún celular real, el latido del simulador mantiene la tienda abierta; cuando conectes el celular real, solo cuenta el real.</p>
+        <form id="simForm">
+          <div class="cols">
+            <div><label>Monto (S/)</label><input id="simAmount" placeholder="29.87" required></div>
+            <div><label>Código de seguridad</label><input id="simCode" maxlength="3" placeholder="427 (vacío = sin código)"></div>
+          </div>
+          <label>Nombre del que paga</label><input id="simName" value="Juan P.">
+          <div class="row end"><button type="button" class="secondary" id="simHb">Simular celular conectado</button><button>Enviar notificación</button></div>
+          <pre id="simOut" class="mono" style="white-space:pre-wrap"></pre>
+        </form>
+      </div>` : ''}`;
+  },
+
+  async soporte() {
+    const ts = await api('GET', `${A}/tickets?status=open`);
+    if (!ts.length) return '<p>No hay casos abiertos. 🎉</p>';
+    const parts = [];
+    for (const t of ts) {
+      const cands = await api('GET', `${A}/tickets/${t.id}/candidates`);
+      parts.push(`
+      <div class="ticket">
+        <h3>Caso #${t.id} · Pedido #${t.order_number} · ${esc(t.customer_name)} ${st(t.order_status)}</h3>
+        <div class="cols">
+          <div class="kv">
+            <span class="k">Producto</span><span>${esc(t.product_name)}</span>
+            <span class="k">Monto asignado</span><b>${soles(t.amount_cents)}</b>
+            <span class="k">Pedido creado</span><span>${fmt(t.order_created_at)}</span>
+            <span class="k">Teléfono</span><span>${esc(t.customer_phone)}</span>
+          </div>
+          <div class="kv">
+            <span class="k">Dice que pagó</span><b>${t.paid_amount_cents ? soles(t.paid_amount_cents) : '—'}</b>
+            <span class="k">Código</span><b>${esc(t.security_code || '—')}</b>
+            <span class="k">Pagador</span><span>${esc(t.payer_name || '—')}</span>
+            <span class="k">Hora aprox.</span><span>${esc(t.approx_time || '—')}</span>
+            <span class="k">Contacto</span><span>${esc(t.contact || '—')}</span>
+          </div>
+        </div>
+        ${t.message ? `<p class="hint">“${esc(t.message)}”</p>` : ''}
+        <div class="tablewrap" style="margin:12px 0 8px"><table>
+          <tr><th>Pago</th><th>Hora</th><th>Monto</th><th>Código</th><th>Pagador</th><th></th></tr>
+          ${cands.map((p) => `<tr>
+            <td class="mono">#${p.id}</td><td>${fmt(p.posted_at)}</td>
+            <td class="num ${p.amount_match || p.declared_amount_match ? 'match' : 'nomatch'}">${soles(p.amount_cents)}</td>
+            <td class="${p.code_match ? 'match' : 'nomatch'}">${esc(p.security_code || 'sin código')}</td>
+            <td>${esc(p.sender_name)}${p.is_test ? ' <span class="st test">PRUEBA</span>' : ''}</td>
+            <td><button class="small" data-assign="${t.order_number}" data-pay="${p.id}" data-ticket="${t.id}">Asignar a este pedido</button></td></tr>`).join('')
+            || '<tr><td colspan="6">No hay pagos sin asignar cerca de la hora del pedido.</td></tr>'}
+        </table></div>
+        <div class="row"><span class="hint">Verde = coincide. Asigna solo si estás seguro: la asignación es definitiva.</span><span class="spacer"></span>
+          <button class="small secondary" data-reject="${t.id}">Rechazar caso</button></div>
+      </div>`);
+    }
+    return `<div class="cards">${parts.join('')}</div>`;
+  },
+
+  async pedidos() {
+    const f = sessionStorage.getItem('ofilter') || 'pending,paid';
+    const rows = await api('GET', `${A}/orders?status=${encodeURIComponent(f)}`);
+    return `
+      <div class="row" style="margin-bottom:12px"><label style="margin:0">Mostrar</label>
+        <select id="ofilter" style="width:auto">
+          ${[['pending,paid','Pendientes y pagados'],['paid','Por entregar'],['pending','Esperando pago'],['delivered','Entregados'],['expired,cancelled','Vencidos / cancelados'],['','Todos']]
+            .map(([v,l]) => `<option value="${v}" ${v===f?'selected':''}>${l}</option>`).join('')}
+        </select></div>
+      <div class="tablewrap"><table>
+        <tr><th>#</th><th>Creado</th><th>Cliente</th><th>Producto</th><th>Lista</th><th>Asignado</th><th>Cobrado</th><th>Estado</th><th>Pagador / cód.</th><th></th></tr>
+        ${rows.map((o) => `<tr>
+          <td>${o.id}</td><td>${fmt(o.created_at)}</td>
+          <td>${esc(o.customer_name)}<div class="hint">${esc(o.customer_phone)}</div>${o.customer_note ? `<div class="hint">“${esc(o.customer_note)}”</div>` : ''}</td>
+          <td>${esc(o.product_name)} × ${o.quantity}</td>
+          <td class="num">${soles(o.list_price_cents)}</td><td class="num"><b>${soles(o.amount_cents)}</b></td>
+          <td class="num">${o.paid_amount_cents ? soles(o.paid_amount_cents) : ''}</td>
+          <td>${st(o.status)}${o.is_test ? ' <span class="st test">PRUEBA · no entregar</span>' : ''}${o.confirmed_by ? `<div class="hint">${esc(o.confirmed_by)}</div>` : ''}</td>
+          <td>${esc(o.payer_name || '')}${o.payer_code ? ` · ${esc(o.payer_code)}` : ''}</td>
+          <td>${o.status === 'paid' ? `<button class="small" data-deliver="${o.id}">Entregado</button>` : ''}
+              ${['pending','expired'].includes(o.status) ? `<button class="small secondary" data-cancel="${o.id}">Cancelar</button>` : ''}</td>
+        </tr>`).join('') || '<tr><td colspan="10">Sin pedidos.</td></tr>'}
+      </table></div>`;
+  },
+
+  async pagos() {
+    const f = sessionStorage.getItem('pfilter') || 'unassigned';
+    const rows = await api('GET', `${A}/payments?status=${encodeURIComponent(f)}`);
+    return `
+      <div class="row" style="margin-bottom:12px"><label style="margin:0">Mostrar</label>
+        <select id="pfilter" style="width:auto">
+          ${[['unassigned','Sin asignar'],['refund_pending','Por devolver'],['assigned','Asignados'],['refunded','Devueltos'],['','Todos']]
+            .map(([v,l]) => `<option value="${v}" ${v===f?'selected':''}>${l}</option>`).join('')}
+        </select>
+        <span class="hint">Un pago sin asignar nunca se entrega a un pedido por adivinanza: espera a que el cliente ingrese su código o abra un caso.</span></div>
+      <div class="tablewrap"><table>
+        <tr><th>#</th><th>Hora</th><th>Monto</th><th>Pagador</th><th>Código</th><th>Estado</th><th>Pedido</th><th></th></tr>
+        ${rows.map((p) => `<tr>
+          <td>${p.id}</td><td>${fmt(p.posted_at)}</td><td class="num"><b>${soles(p.amount_cents)}</b></td>
+          <td>${esc(p.sender_name)}</td><td>${esc(p.security_code || '—')}</td><td>${st(p.status)}${p.is_test ? ' <span class="st test">PRUEBA</span>' : ''}${p.note ? `<div class="hint">${esc(p.note)}</div>` : ''}</td>
+          <td>${p.order_id ? `#${p.order_id} ${esc(p.customer_name || '')}` : ''}</td>
+          <td>${p.status === 'unassigned' ? `<button class="small secondary" data-pstatus="refund_pending" data-pid="${p.id}">Marcar por devolver</button>` : ''}
+              ${p.status === 'refund_pending' ? `<button class="small" data-pstatus="refunded" data-pid="${p.id}">Devuelto</button>
+                <button class="small secondary" data-pstatus="unassigned" data-pid="${p.id}">Volver a sin asignar</button>` : ''}</td>
+        </tr>`).join('') || '<tr><td colspan="8">Sin pagos.</td></tr>'}
+      </table></div>`;
+  },
+
+  async notifs() {
+    const rows = await api('GET', `${A}/notifications`);
+    return `<p class="hint">Todo lo que envía el celular, tal cual. Si ves “no reconocido” en notificaciones de Yape, el formato cambió: ajusta <span class="mono">src/parser.js</span>.</p>
+      <div class="tablewrap"><table><tr><th>#</th><th>Hora</th><th>Dispositivo</th><th>App</th><th>Texto</th><th>Resultado</th></tr>
+      ${rows.map((n) => `<tr><td>${n.id}</td><td>${fmt(n.posted_at)}</td><td class="mono">${esc(n.device_id)}</td><td class="mono">${esc(n.package)}</td>
+        <td><b>${esc(n.title)}</b><div>${esc(n.big_text || n.text)}</div></td><td>${st(n.parse_result)}${n.payment_id ? ` <span class="hint">pago #${n.payment_id}</span>` : ''}</td></tr>`).join('') || '<tr><td colspan="6">Sin notificaciones.</td></tr>'}
+      </table></div>`;
+  },
+
+  async productos() {
+    const rows = await api('GET', `${A}/products`);
+    const form = (p = {}) => `
+      <tr data-prod="${p.id || ''}">
+        <td><input name="name" value="${esc(p.name || '')}" placeholder="Nombre"></td>
+        <td><input name="description" value="${esc(p.description || '')}" placeholder="Descripción"></td>
+        <td><input name="price" value="${p.price_cents ? (p.price_cents / 100).toFixed(2) : ''}" placeholder="29.90" style="width:90px"></td>
+        <td><input name="image_url" value="${esc(p.image_url || '')}" placeholder="/img/polo.svg"></td>
+        <td><input type="checkbox" name="active" ${p.active !== false ? 'checked' : ''} style="width:auto"></td>
+        <td><button class="small" data-save>${p.id ? 'Guardar' : 'Agregar'}</button></td>
+      </tr>`;
+    return `<div class="tablewrap"><table><tr><th>Nombre</th><th>Descripción</th><th>Precio S/</th><th>Imagen (URL)</th><th>Activo</th><th></th></tr>
+      ${rows.map(form).join('')}${form()}</table></div>
+      <p class="hint">Los precios de lista de productos activos nunca se usan como monto de un pedido, para que un pago “de costumbre” no coincida con otro cliente.</p>`;
+  },
+
+  async reporte() {
+    const m = new Date().toISOString().slice(0, 7);
+    return `<div class="panel" style="max-width:480px"><h2>Reporte mensual</h2>
+      <p class="hint">CSV con precio de lista, descuento de identificación y monto cobrado de cada venta, para tu contador.</p>
+      <label>Mes</label><input type="month" id="month" value="${m}">
+      <div class="row end"><button id="dl">Descargar CSV</button></div></div>`;
+  },
+
+  async auditoria() {
+    const rows = await api('GET', `${A}/audit`);
+    return `<div class="tablewrap"><table><tr><th>Hora</th><th>Actor</th><th>Acción</th><th>Detalle</th></tr>
+      ${rows.map((r) => `<tr><td>${fmt(r.at)}</td><td class="mono">${esc(r.actor)}</td><td>${esc(r.action)}</td><td class="mono">${esc(JSON.stringify(r.details))}</td></tr>`).join('')}
+      </table></div>`;
+  },
+};
+
+async function render() {
+  try {
+    await refreshSummary();
+    $('view').innerHTML = await views[tab]();
+  } catch (e) { $('view').innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+}
+
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'ofilter') { sessionStorage.setItem('ofilter', e.target.value); render(); }
+  if (e.target.id === 'pfilter') { sessionStorage.setItem('pfilter', e.target.value); render(); }
+});
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  try {
+    if (b.dataset.assign) {
+      if (!confirm(`¿Asignar el pago #${b.dataset.pay} al pedido #${b.dataset.assign}? Esta acción es definitiva.`)) return;
+      await api('POST', `${A}/orders/${b.dataset.assign}/assign`, { paymentId: +b.dataset.pay, ticketId: +b.dataset.ticket });
+    } else if (b.dataset.reject) {
+      const r = prompt('Motivo (lo verá el cliente):', 'No encontramos un pago que coincida. Contáctanos por WhatsApp.');
+      if (r === null) return;
+      await api('POST', `${A}/tickets/${b.dataset.reject}/reject`, { resolution: r });
+    } else if (b.dataset.deliver) {
+      await api('POST', `${A}/orders/${b.dataset.deliver}/deliver`);
+    } else if (b.dataset.cancel) {
+      if (!confirm('¿Cancelar este pedido?')) return;
+      await api('POST', `${A}/orders/${b.dataset.cancel}/cancel`);
+    } else if (b.dataset.pstatus) {
+      const note = b.dataset.pstatus === 'unassigned' ? '' : (prompt('Nota (opcional):', '') || '');
+      await api('POST', `${A}/payments/${b.dataset.pid}/status`, { status: b.dataset.pstatus, note });
+    } else if (b.hasAttribute('data-save')) {
+      const tr = b.closest('tr'); const g = (n) => tr.querySelector(`[name=${n}]`);
+      const body = { name: g('name').value, description: g('description').value, price: g('price').value, image_url: g('image_url').value, active: g('active').checked };
+      if (tr.dataset.prod) await api('PUT', `${A}/products/${tr.dataset.prod}`, body);
+      else await api('POST', `${A}/products`, body);
+    } else if (b.id === 'dl') {
+      location.href = `${A}/report.csv?month=${$('month').value}`; return;
+    } else if (b.id === 'simHb') {
+      await api('POST', `${A}/simulate/heartbeat`);
+    } else return;
+    render();
+  } catch (err) { alert(err.message); }
+});
+
+document.addEventListener('submit', async (e) => {
+  if (e.target.id !== 'simForm') return;
+  e.preventDefault();
+  try {
+    const r = await api('POST', `${A}/simulate`, { amount: $('simAmount').value, code: $('simCode').value, sender: $('simName').value });
+    const out = JSON.stringify(r, null, 2);
+    await render();
+    $('simOut').textContent = out;
+  } catch (err) { $('simOut').textContent = err.message; }
+});
+
+render();
+setInterval(() => { if (['resumen'].includes(tab) && !document.activeElement.closest('form')) render(); else refreshSummary().catch(() => {}); }, 10000);
+</script>
+</body>
+</html>

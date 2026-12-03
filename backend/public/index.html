@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tienda</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/" id="storeName">Tienda</a>
+      <span class="pill" id="payStatus"><span class="dot"></span> Cargando…</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>Productos</h1>
+    <p class="sub">Pide en línea y paga con Yape. Tu pedido se confirma solo, en segundos.</p>
+    <div id="offline" class="notice" hidden style="margin-bottom:18px">
+      Los pagos con Yape no están disponibles en este momento. Intenta en unos minutos.
+    </div>
+    <div class="grid" id="grid"></div>
+  </main>
+
+  <dialog id="dlg">
+    <form class="inner" id="form" method="dialog">
+      <h2 id="dlgTitle">Producto</h2>
+      <div class="price" id="dlgPrice"></div>
+      <label for="qty">Cantidad</label>
+      <input id="qty" name="quantity" type="number" min="1" max="20" value="1" required>
+      <label for="cname">Tu nombre</label>
+      <input id="cname" name="customerName" maxlength="80" required autocomplete="name">
+      <label for="cphone">Celular (opcional)</label>
+      <input id="cphone" name="customerPhone" maxlength="20" inputmode="tel" autocomplete="tel">
+      <label for="cnote">Nota (opcional)</label>
+      <textarea id="cnote" name="customerNote" rows="2" maxlength="300" placeholder="Talla, color, dirección…"></textarea>
+      <p class="hint">Al continuar te mostraremos el <b>monto exacto</b> a pagar con Yape (incluye un pequeño descuento que identifica tu pedido).</p>
+      <div id="formError" class="error" hidden></div>
+      <div class="row end">
+        <button type="button" class="secondary" id="cancel">Cancelar</button>
+        <button type="submit" id="submit">Continuar al pago</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer>Pagos verificados automáticamente.</footer>
+  <script src="/js/common.js"></script>
+  <script src="/js/store.js"></script>
+</body>
+</html>

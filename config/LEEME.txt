@@ -1,0 +1,2 @@
+Coloca aquí la imagen de tu QR de Yape con el nombre qr-yape.png
+(se muestra en la página de pago). No se sube al repositorio.

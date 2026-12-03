@@ -1,0 +1,60 @@
+# Todas las variables se leen del entorno (las que configures en tu panel)
+# o de un archivo .env junto a este archivo. Ver .env.example.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tienda}
+      POSTGRES_USER: ${POSTGRES_USER:-tienda}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
+      TZ: America/Lima
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # La base de datos NO se expone a internet (sin "ports").
+
+  app:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-tienda}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-tienda}
+      TZ: America/Lima
+      PORT: 3000
+      STORE_NAME: ${STORE_NAME:-Mi Tiendita}
+      YAPE_PHONE: ${YAPE_PHONE:-}
+      YAPE_HOLDER: ${YAPE_HOLDER:-}
+      SUPPORT_WHATSAPP: ${SUPPORT_WHATSAPP:-}
+      QR_IMAGE_URL: ${QR_IMAGE_URL:-}
+      DEVICE_SECRET: ${DEVICE_SECRET:?Define DEVICE_SECRET (min. 16 caracteres)}
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Define ADMIN_PASSWORD}
+      ORDER_TTL_MIN: ${ORDER_TTL_MIN:-10}
+      GRACE_MIN: ${GRACE_MIN:-30}
+      AMOUNT_COOLDOWN_MIN: ${AMOUNT_COOLDOWN_MIN:-60}
+      MIN_OFFSET_CENTS: ${MIN_OFFSET_CENTS:-1}
+      MAX_OFFSET_CENTS: ${MAX_OFFSET_CENTS:-99}
+      PICK_AMONG: ${PICK_AMONG:-5}
+      MAX_CODE_ATTEMPTS: ${MAX_CODE_ATTEMPTS:-5}
+      ALLOWED_PACKAGES: ${ALLOWED_PACKAGES:-com.bcp.innovacxion.yapeapp}
+      DEVICE_STALE_SEC: ${DEVICE_STALE_SEC:-180}
+      REQUIRE_DEVICE_ONLINE: ${REQUIRE_DEVICE_ONLINE:-true}
+      SIMULATOR_ENABLED: ${SIMULATOR_ENABLED:-true}
+      SEED_DEMO: ${SEED_DEMO:-true}
+      TRUST_PROXY: ${TRUST_PROXY:-true}
+      RATE_LIMIT_ORDERS: ${RATE_LIMIT_ORDERS:-10}
+      RATE_LIMIT_CODES: ${RATE_LIMIT_CODES:-20}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - ./config:/app/config:ro   # opcional: config/qr-yape.png
+
+volumes:
+  pgdata:

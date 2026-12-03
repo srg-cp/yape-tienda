@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tu pedido</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <header class="top"><div class="wrap"><a class="brand" href="/" id="storeName">Tienda</a><span class="pill" id="orderNo"></span></div></header>
+
+  <div class="order">
+    <!-- Pagado -->
+    <section class="panel state ok" id="vPaid" hidden>
+      <div class="big">✅</div>
+      <h2>¡Pago confirmado!</h2>
+      <p id="paidMsg">Tu pedido ya está en preparación.</p>
+    </section>
+
+    <!-- Vencido / cancelado -->
+    <section class="panel state wait" id="vClosed" hidden>
+      <div class="big">⌛</div>
+      <h2 id="closedTitle">Pedido vencido</h2>
+      <p id="closedMsg">Si ya pagaste, usa “Tengo un problema con mi pago”.</p>
+      <a class="btn secondary" href="/">Volver a la tienda</a>
+    </section>
+
+    <!-- Pagar -->
+    <section id="vPay" hidden>
+      <div class="panel">
+        <div class="paybox">
+          <div class="label">Paga exactamente</div>
+          <div class="amount" id="amount"></div>
+          <div class="warnline">⚠ Ni más ni menos: este monto identifica tu pedido</div>
+          <div class="row" style="justify-content:center;margin-top:12px">
+            <button class="small" id="copyAmount">Copiar monto</button>
+            <button class="small secondary" id="copyPhone" hidden>Copiar número</button>
+          </div>
+          <img class="qr" id="qr" alt="QR de Yape" hidden>
+          <div id="yapeTo" class="hint"></div>
+          <p style="margin:12px 0 0">Tiempo para pagar: <span class="timer" id="timer">--:--</span></p>
+        </div>
+        <div class="kv" style="margin-top:16px">
+          <span class="k" id="prodLine"></span><span class="strike" id="listPrice"></span>
+          <span class="k">Descuento de identificación</span><span id="discount"></span>
+          <span class="k"><b>Total a pagar</b></span><b id="total"></b>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Después de pagar</h2>
+        <ol class="steps">
+          <li>En la constancia de Yape busca el <b>Código de seguridad</b> (3 dígitos).</li>
+          <li>Escríbelo aquí. Si otra persona pagó por ti, pídele una captura de su constancia.</li>
+        </ol>
+        <form id="codeForm" autocomplete="off" style="margin-top:12px">
+          <div class="codeinput">
+            <input id="code" inputmode="numeric" pattern="\d{3}" maxlength="3" placeholder="•••" required aria-label="Código de seguridad">
+            <button type="submit" id="codeBtn">Confirmar</button>
+          </div>
+          <div style="margin-top:10px">
+            <button type="button" class="link" id="toggleDiff">¿Pagaste un monto distinto?</button>
+          </div>
+          <div id="diffBox" hidden>
+            <label for="paidAmount">¿Cuánto pagaste? (S/)</label>
+            <input id="paidAmount" inputmode="decimal" placeholder="29.90">
+            <p class="hint">Solo se confirma automáticamente si pagaste <b>más</b> que el monto indicado. Si pagaste menos, usa soporte.</p>
+          </div>
+          <div id="codeMsg" class="hint" style="margin-top:10px"></div>
+          <div id="codeErr" class="error" hidden></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Soporte -->
+    <section class="panel" id="vSupport" hidden>
+      <div class="row"><h2 style="margin:0">¿Problemas con tu pago?</h2><span class="spacer"></span>
+        <button class="link" id="openSupport" type="button">Tengo un problema con mi pago</button></div>
+      <div id="ticketState" class="notice" hidden style="margin-top:12px"></div>
+      <form id="supForm" hidden style="margin-top:6px">
+        <p class="hint">Completa lo que sepas. Primero intentamos confirmarlo automáticamente; si no, lo revisa una persona.</p>
+        <label for="sCode">Código de seguridad (3 dígitos)</label>
+        <input id="sCode" inputmode="numeric" maxlength="3">
+        <label for="sAmount">Monto que pagaste (S/)</label>
+        <input id="sAmount" inputmode="decimal">
+        <label for="sPayer">Nombre de quien pagó (como aparece en Yape)</label>
+        <input id="sPayer" maxlength="80">
+        <label for="sTime">Hora aproximada del pago</label>
+        <input id="sTime" maxlength="40" placeholder="ej. 7:42 pm">
+        <label for="sContact">Tu celular o correo para contactarte</label>
+        <input id="sContact" maxlength="80">
+        <label for="sMsg">Mensaje</label>
+        <textarea id="sMsg" rows="2" maxlength="500"></textarea>
+        <div id="supErr" class="error" hidden></div>
+        <div class="row end"><button type="submit" id="supBtn">Enviar a soporte</button></div>
+      </form>
+      <p id="waLine" class="hint" hidden></p>
+    </section>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script src="/js/pedido.js"></script>
+</body>
+</html>
