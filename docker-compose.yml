@@ -51,8 +51,13 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-true}
       RATE_LIMIT_ORDERS: ${RATE_LIMIT_ORDERS:-10}
       RATE_LIMIT_CODES: ${RATE_LIMIT_CODES:-20}
-    ports:
-      - "${APP_PORT:-3000}:3000"
+    # Dokploy/Traefik enruta el dominio al puerto 3000 del servicio "app".
+    # No se publica en el host (el panel de Dokploy ya usa el puerto 3000).
+    # Sin Dokploy, para acceder directo, descomenta:
+    # ports:
+    #   - "8080:3000"
+    expose:
+      - "3000"
     volumes:
       - ./config:/app/config:ro   # opcional: config/qr-yape.png
 
