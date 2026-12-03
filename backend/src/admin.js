@@ -4,6 +4,7 @@ const config = require('./config');
 const { pool, audit } = require('./db');
 const { manualAssign, ingestNotification } = require('./matching');
 const { isDeviceOnline, AppError } = require('./orders');
+const { getSettings, saveSettings, saveQr, deleteQr } = require('./settings');
 
 const r = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -131,6 +132,39 @@ r.get('/notifications', wrap(async (_req, res) => {
 r.get('/audit', wrap(async (_req, res) => {
   const { rows } = await pool.query('SELECT * FROM audit_log ORDER BY id DESC LIMIT 300');
   res.json(rows);
+}));
+
+// ---- Ajustes de la tienda (número Yape, titular, QR, WhatsApp) ----
+r.get('/settings', wrap(async (_req, res) => {
+  const st = await getSettings();
+  const real = await pool.query(
+    `SELECT count(*)::int n FROM payments WHERE NOT is_test`);
+  const unparsed = await pool.query(
+    `SELECT count(*)::int n FROM raw_notifications WHERE parse_result = 'unparsed' AND lower(device_id) NOT LIKE 'simulador%'`);
+  res.json({ ...st, device: await isDeviceOnline(), realPayments: real.rows[0].n, unparsedReal: unparsed.rows[0].n });
+}));
+r.put('/settings', wrap(async (req, res) => {
+  const b = req.body || {};
+  if (b.yapePhone !== undefined && b.yapePhone !== '' && !/^[\d\s+-]{6,20}$/.test(String(b.yapePhone))) {
+    throw new AppError(400, 'bad_phone', 'Número de Yape inválido');
+  }
+  if (b.supportWhatsapp !== undefined && b.supportWhatsapp !== '' && !/^\d{8,15}$/.test(String(b.supportWhatsapp))) {
+    throw new AppError(400, 'bad_wa', 'WhatsApp: solo dígitos con código de país, ej. 51987654321');
+  }
+  await saveSettings(b);
+  await audit(null, `admin:${req.adminUser}`, 'settings_updated', { keys: Object.keys(b) });
+  res.json({ ok: true });
+}));
+r.post('/settings/qr', express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '3mb' }), wrap(async (req, res) => {
+  if (!Buffer.isBuffer(req.body) || req.body.length < 100) throw new AppError(400, 'bad_image', 'Sube una imagen PNG, JPG o WEBP (máx. 3 MB)');
+  await saveQr(req.get('Content-Type').split(';')[0], req.body);
+  await audit(null, `admin:${req.adminUser}`, 'qr_updated', { bytes: req.body.length });
+  res.json({ ok: true });
+}));
+r.delete('/settings/qr', wrap(async (req, res) => {
+  await deleteQr();
+  await audit(null, `admin:${req.adminUser}`, 'qr_deleted', {});
+  res.json({ ok: true });
 }));
 
 // ---- Productos ----

@@ -14,6 +14,9 @@
     $('yapeTo').innerHTML = `Yape al <b>${esc(cfg.yapePhone)}</b>${cfg.yapeHolder ? ` · ${esc(cfg.yapeHolder)}` : ''}`;
     $('copyPhone').hidden = false;
   }
+  if (!cfg.yapePhone && !cfg.qrUrl) {
+    $('yapeTo').innerHTML = '<span class="notice">La tienda aún no configuró su número de Yape. Contáctanos antes de pagar.</span>';
+  }
   if (cfg.supportWhatsapp) {
     $('waLine').hidden = false;
     $('waLine').innerHTML = `También puedes escribirnos por <a target="_blank" rel="noopener" href="https://wa.me/${encodeURIComponent(cfg.supportWhatsapp)}?text=${encodeURIComponent('Hola, tengo un problema con mi pedido ' + location.href)}">WhatsApp</a>.`;

@@ -11,15 +11,29 @@ android {
         applicationId = "pe.tiendita.yapelistener"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        // GitHub Actions pasa VERSION_CODE = número de compilación
+        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
+        versionName = "1.0." + (System.getenv("VERSION_CODE") ?: "0")
+    }
+
+    // Firma fija (opcional): si existen estas variables, la APK se firma siempre con
+    // la misma llave y puedes ACTUALIZAR la app sin desinstalarla.
+    val ksFile = System.getenv("ANDROID_KEYSTORE_FILE")
+    signingConfigs {
+        if (!ksFile.isNullOrBlank() && file(ksFile).exists()) {
+            create("fija") {
+                storeFile = file(ksFile)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Para una APK release firmada configura signingConfigs (ver README).
-            // Mientras tanto, la APK debug funciona perfectamente para este uso.
+            signingConfig = signingConfigs.findByName("fija") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -28,6 +42,10 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+    }
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 }
 

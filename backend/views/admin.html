@@ -15,6 +15,7 @@
   <main class="wrap">
     <nav class="tabs" id="tabs">
       <button data-t="resumen" class="active">Resumen</button>
+      <button data-t="ajustes">Configurar Yape</button>
       <button data-t="soporte">Soporte <span class="badge" id="bTickets" hidden></span></button>
       <button data-t="pedidos">Pedidos</button>
       <button data-t="pagos">Pagos <span class="badge" id="bPays" hidden></span></button>
@@ -83,6 +84,56 @@ const views = {
           <pre id="simOut" class="mono" style="white-space:pre-wrap"></pre>
         </form>
       </div>` : ''}`;
+  },
+
+  async ajustes() {
+    const s = await api('GET', `${A}/settings`);
+    const ok = (b) => (b ? '✅' : '⬜');
+    const realOnline = s.device.mode === 'real' && s.device.online;
+    return `
+    <div class="cols">
+      <div class="panel">
+        <h2>¿A qué número o QR yapean los clientes?</h2>
+        <p class="hint">Al número y QR de <b>la cuenta Yape del celular donde instalaste la app Yape Listener</b>.
+          Ese celular recibe la notificación de cada pago y la reenvía al sistema. Si el cliente yapea a otro número, el sistema no se entera.</p>
+        <form id="setForm">
+          <label>Número de Yape (el que verá el cliente)</label>
+          <input id="sPhone" value="${esc(s.yapePhone)}" placeholder="987 654 321">
+          <label>Nombre del titular (como aparece en Yape)</label>
+          <input id="sHolder" value="${esc(s.yapeHolder)}" placeholder="Juan Pérez">
+          <label>Nombre de la tienda</label>
+          <input id="sStore" value="${esc(s.storeName)}">
+          <label>WhatsApp de soporte (código de país, solo dígitos)</label>
+          <input id="sWa" value="${esc(s.supportWhatsapp)}" placeholder="51987654321">
+          <div class="row end"><button>Guardar</button></div>
+        </form>
+        <h2 style="margin-top:18px">QR de Yape</h2>
+        <p class="hint">En la app Yape: <b>tu QR</b> (o “Cobrar”) → descargar/compartir la imagen → súbela aquí.</p>
+        ${s.qrUrl ? `<img src="${esc(s.qrUrl)}" alt="QR" style="width:180px;border-radius:10px;background:#fff;display:block;margin:8px 0">
+          <div class="hint">Origen: ${esc(s.qrSource)}</div>` : '<p class="notice">Aún no hay QR. Los clientes verán solo el número.</p>'}
+        <input type="file" id="qrFile" accept="image/png,image/jpeg,image/webp" style="margin-top:8px">
+        <div class="row end">${s.qrSource === 'panel' ? '<button type="button" class="secondary" id="qrDel">Quitar QR</button>' : ''}<button type="button" id="qrUp">Subir QR</button></div>
+      </div>
+      <div class="panel">
+        <h2>Lista para cobrar con Yape real</h2>
+        <ol class="steps" style="list-style:none;padding-left:0">
+          <li>${ok(s.yapePhone)} Número de Yape configurado</li>
+          <li>${ok(s.qrUrl)} QR subido (opcional, pero recomendado)</li>
+          <li>${ok(s.device.mode === 'real')} La app Yape Listener se conectó alguna vez</li>
+          <li>${ok(realOnline)} Celular real conectado ahora</li>
+          <li>${ok(s.realPayments > 0)} Se recibió al menos un pago real (prueba con S/ 1 desde otro celular)</li>
+        </ol>
+        ${s.unparsedReal ? `<p class="error">Hay ${s.unparsedReal} notificación(es) del celular real que no se reconocieron como pago. Revisa la pestaña Notificaciones y comparte el texto para ajustar el lector.</p>` : ''}
+        <h2 style="margin-top:18px">Prueba real paso a paso</h2>
+        <ol class="steps">
+          <li>Celular A (el de la tienda): Yape con notificaciones activadas + app Yape Listener configurada.</li>
+          <li>Desde la tienda web haz un pedido: te pedirá, por ejemplo, S/ 9.97.</li>
+          <li>Desde <b>otro</b> celular (B), yapea exactamente ese monto al número/QR de A.</li>
+          <li>En la constancia de B copia el <b>código de seguridad</b> y escríbelo en la página del pedido.</li>
+          <li>El pedido pasa a ✅ pagado. En <b>Notificaciones</b> verás el texto que llegó.</li>
+        </ol>
+      </div>
+    </div>`;
   },
 
   async soporte() {
@@ -253,6 +304,14 @@ document.addEventListener('click', async (e) => {
       else await api('POST', `${A}/products`, body);
     } else if (b.id === 'dl') {
       location.href = `${A}/report.csv?month=${$('month').value}`; return;
+    } else if (b.id === 'qrUp') {
+      const f = $('qrFile').files[0];
+      if (!f) { alert('Elige una imagen'); return; }
+      const res = await fetch(`${A}/settings/qr`, { method: 'POST', headers: { 'Content-Type': f.type }, body: f });
+      if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || 'No se pudo subir'); }
+    } else if (b.id === 'qrDel') {
+      if (!confirm('¿Quitar el QR?')) return;
+      await api('DELETE', `${A}/settings/qr`);
     } else if (b.id === 'simHb') {
       await api('POST', `${A}/simulate/heartbeat`);
     } else return;
@@ -261,6 +320,14 @@ document.addEventListener('click', async (e) => {
 });
 
 document.addEventListener('submit', async (e) => {
+  if (e.target.id === 'setForm') {
+    e.preventDefault();
+    try {
+      await api('PUT', `${A}/settings`, { yapePhone: $('sPhone').value, yapeHolder: $('sHolder').value, storeName: $('sStore').value, supportWhatsapp: $('sWa').value });
+      alert('Guardado'); render();
+    } catch (err) { alert(err.message); }
+    return;
+  }
   if (e.target.id !== 'simForm') return;
   e.preventDefault();
   try {

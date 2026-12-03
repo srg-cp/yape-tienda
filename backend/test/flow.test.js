@@ -238,3 +238,20 @@ test('pagos de prueba no cuentan en ventas del día ni en el reporte', async () 
   const csv = await (await fetch(base + '/admin/api/report.csv', { headers: { Authorization: ADMIN } })).text();
   assert.ok(!csv.includes('Tester'));
 });
+
+test('ajustes: número de Yape y QR desde el panel', async () => {
+  const bad = await api('PUT', '/admin/api/settings', { yapePhone: 'abc' }, { Authorization: ADMIN });
+  assert.equal(bad.status, 400);
+  const ok = await api('PUT', '/admin/api/settings', { yapePhone: '987 111 222', yapeHolder: 'Tienda SAC' }, { Authorization: ADMIN });
+  assert.equal(ok.status, 200);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(200, 1)]);
+  const up = await fetch(base + '/admin/api/settings/qr', { method: 'POST', headers: { Authorization: ADMIN, 'Content-Type': 'image/png' }, body: png });
+  assert.equal(up.status, 200);
+  const cfg = (await api('GET', '/api/config')).body;
+  assert.equal(cfg.yapePhone, '987 111 222');
+  assert.match(cfg.qrUrl, /^\/qr-yape\.png\?v=/);
+  const img = await fetch(base + cfg.qrUrl);
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get('content-type'), 'image/png');
+  assert.equal((await img.arrayBuffer()).byteLength, png.length);
+});

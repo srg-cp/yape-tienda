@@ -121,3 +121,18 @@ CREATE TABLE IF NOT EXISTS audit_log (
 -- Pagos/pedidos de prueba (enviados por el simulador). No cuentan en ventas ni reportes.
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE orders   ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Ajustes editables desde el panel (tienen prioridad sobre las variables de entorno)
+CREATE TABLE IF NOT EXISTS settings (
+  key         TEXT PRIMARY KEY,
+  value       TEXT NOT NULL,
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Archivos subidos desde el panel (p. ej. la imagen del QR de Yape)
+CREATE TABLE IF NOT EXISTS store_assets (
+  key         TEXT PRIMARY KEY,
+  mime        TEXT NOT NULL,
+  data        BYTEA NOT NULL,
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);

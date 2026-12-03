@@ -1,21 +1,71 @@
-# Compila la APK automáticamente en GitHub (pestaña Actions -> artefacto "yape-listener-apk").
+# Compila la APK de "Yape Listener" y la publica en GitHub Releases.
+# Descarga directa de la última versión:
+#   https://github.com/<usuario>/<repo>/releases/latest/download/yape-listener.apk
 name: Android APK
+
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths: ['android/**', '.github/workflows/android-apk.yml']
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - uses: android-actions/setup-android@v3
-      - name: Compilar APK debug
+
+      # Opcional: firma fija para poder actualizar sin desinstalar (ver README).
+      - name: Preparar llave de firma
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Firma fija: sí"
+          else
+            echo "Firma fija: no (se usa la llave debug de esta compilación)"
+          fi
+
+      - name: Compilar APK
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/yape-listener.apk"
+
       - uses: actions/upload-artifact@v4
         with:
           name: yape-listener-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: yape-listener.apk
+
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-v1.0.${{ github.run_number }}
+          name: Yape Listener 1.0.${{ github.run_number }}
+          make_latest: true
+          files: yape-listener.apk
+          body: |
+            APK de la app **Yape Listener** (compilación ${{ github.run_number }}, commit ${{ github.sha }}).
+
+            Descarga directa de la última versión:
+            https://github.com/${{ github.repository }}/releases/latest/download/yape-listener.apk
+
+            Instalación: descarga el archivo en el celular de la tienda, permite "instalar apps desconocidas" y ábrelo.

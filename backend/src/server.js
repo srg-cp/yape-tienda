@@ -7,6 +7,7 @@ const { createOrder, expireOrders, isDeviceOnline, AppError } = require('./order
 const { submitCode, ingestNotification } = require('./matching');
 const { deviceAuth, adminAuth } = require('./auth');
 const adminRouter = require('./admin');
+const { getSettings, getQrImage } = require('./settings');
 
 const app = express();
 app.disable('x-powered-by');
@@ -55,15 +56,15 @@ function publicOrder(o) {
 // ---------------- API pública ----------------
 app.get('/api/config', wrap(async (_req, res) => {
   const d = await isDeviceOnline();
+  const st = await getSettings();
   res.json({
-    storeName: config.storeName,
-    yapePhone: config.yapePhone,
-    yapeHolder: config.yapeHolder,
-    supportWhatsapp: config.supportWhatsapp,
+    storeName: st.storeName,
+    yapePhone: st.yapePhone,
+    yapeHolder: st.yapeHolder,
+    supportWhatsapp: st.supportWhatsapp,
+    qrUrl: st.qrUrl,
     orderTtlMin: config.orderTtlMin,
     paymentsAvailable: !config.requireDeviceOnline || d.online,
-    qrUrl: config.qrImageUrl ||
-      (require('fs').existsSync(path.join(__dirname, '..', 'config', 'qr-yape.png')) ? '/qr-yape.png' : ''),
   });
 }));
 
@@ -164,10 +165,13 @@ app.get('/admin', adminAuth, (req, res) => {
 });
 
 // ---------------- Estáticos ----------------
-app.get('/qr-yape.png', (req, res) => {
-  const f = path.join(__dirname, '..', 'config', 'qr-yape.png');
-  res.sendFile(f, (err) => { if (err) res.status(404).end(); });
-});
+app.get('/qr-yape.png', wrap(async (_req, res) => {
+  const img = await getQrImage();
+  if (!img) return res.status(404).end();
+  res.set('Content-Type', img.mime);
+  res.set('Cache-Control', 'public, max-age=300');
+  res.send(img.data);
+}));
 app.get('/pedido/:token', (_req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'pedido.html')));
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html', maxAge: '5m' }));
 app.get('/health', wrap(async (_req, res) => { await pool.query('SELECT 1'); res.json({ ok: true }); }));
@@ -189,7 +193,7 @@ async function start() {
   await expireOrders();
   return new Promise((resolve) => {
     const server = app.listen(config.port, () => {
-      console.log(`${config.storeName} escuchando en :${config.port}`);
+      console.log(`Tienda escuchando en :${config.port}`);
       if (!config.deviceSecret) console.warn('⚠ DEVICE_SECRET vacío: el celular no podrá enviar notificaciones');
       if (!config.adminPassword) console.warn('⚠ ADMIN_PASSWORD vacío: el panel admin está deshabilitado');
       resolve(server);

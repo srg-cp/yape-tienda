@@ -89,6 +89,27 @@ location / {
 
 La base de datos no se expone a internet; sus datos persisten en el volumen `pgdata`.
 
+## ¿A qué número o QR yapean los clientes?
+
+Al número y QR de **la cuenta Yape del celular donde instalas la app Yape Listener**. Ese celular es la "caja": recibe la notificación de cada pago y la reenvía al sistema.
+
+```
+Celular de la TIENDA (A)                     Celular del CLIENTE (B)
+ ├─ Yape (cuenta que recibe pagos)   ◄─────── yapea S/ 9.97 al número/QR de A
+ └─ Yape Listener (reenvía la notificación al servidor)
+```
+
+Configúralo en **Panel admin → Configurar Yape**: el número, el nombre del titular y el QR. Para el QR, en Yape entra a tu QR, descarga la imagen y súbela ahí. Estos datos se muestran al cliente en la página de pago. (Las variables `YAPE_PHONE`, `YAPE_HOLDER` y `QR_IMAGE_URL` siguen funcionando como valores por defecto.)
+
+## Primera prueba con Yape real
+
+1. Celular A: Yape con las notificaciones activadas, más Yape Listener instalada y configurada (ver sección 3). En el panel, la pestaña *Configurar Yape* debe mostrar "Celular real conectado".
+2. Abre la tienda y haz un pedido del producto de S/ 10: te pedirá, por ejemplo, **S/ 9.97**. Si quieres arriesgar menos, crea en *Productos* uno de S/ 2.
+3. Desde otro celular (B), yapea **exactamente** ese monto al número o QR de A.
+4. En la constancia de B busca el **código de seguridad** (3 dígitos) y escríbelo en la página del pedido.
+5. El pedido debe pasar a ✅ en segundos. En *Notificaciones* verás el texto exacto que llegó.
+6. Si sale "no reconocido", el formato de Yape es distinto al esperado. Copia ese texto, ajusta `backend/src/parser.js` y vuelve a desplegar.
+
 ## 2. Simulador y celular real (conviven)
 
 El simulador está activo por defecto (`SIMULATOR_ENABLED=true`) y funciona **al mismo tiempo** que el celular real:
@@ -132,15 +153,28 @@ También incluye:
 - un **latido** cada 60 s: si la app muere, la tienda se pausa automáticamente;
 - al reconectarse, reenvía las notificaciones de Yape que sigan visibles (el servidor descarta duplicados).
 
-### Compilar la APK (elige una opción)
+### Descargar la APK
 
-- **Android Studio:** abre la carpeta `android/` → *Build → Build APK(s)*.
-- **Docker (sin Android Studio):**
-  ```bash
-  docker build --target export --output type=local,dest=./apk android/
-  # resultado: ./apk/yape-listener.apk
-  ```
-- **GitHub Actions:** si tu repositorio está en GitHub, cada cambio en `android/` compila la APK. Descárgala en *Actions → Android APK → Artifacts*.
+Cada cambio en `android/` que se sube a `main` compila la APK y la publica en **Releases** del repositorio. También puedes lanzarlo a mano: *Actions → Android APK → Run workflow*.
+
+Enlace directo a la última versión (ábrelo desde el celular):
+
+```
+https://github.com/srg-cp/yape-tienda/releases/latest/download/yape-listener.apk
+```
+
+> Si el repositorio es **privado**, el enlace solo funciona con tu sesión de GitHub iniciada. Descárgala en la PC y pásala al celular, o haz el repositorio público.
+
+**Actualizar sin desinstalar (opcional).** Sin configurar nada, cada compilación se firma con una llave distinta, así que para instalar una versión nueva hay que desinstalar la anterior. Para usar siempre la misma firma, genera una llave una sola vez:
+
+```bash
+keytool -genkeypair -v -keystore yape.jks -alias yape -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 yape.jks        # en Windows: certutil -encode yape.jks yape.b64
+```
+
+y crea estos *secrets* en GitHub (*Settings → Secrets and variables → Actions*): `ANDROID_KEYSTORE_BASE64` (el contenido en base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`yape`) y `ANDROID_KEY_PASSWORD`. Guarda `yape.jks` en un lugar seguro y no lo subas al repositorio.
+
+Otras formas de compilar: con **Android Studio** (abre `android/` → *Build → Build APK(s)*) o con **Docker**: `docker build --target export --output type=local,dest=./apk android/`.
 
 ### Configurar el celular
 
